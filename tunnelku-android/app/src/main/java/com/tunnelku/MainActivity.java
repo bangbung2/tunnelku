@@ -321,7 +321,7 @@ public final class MainActivity extends Activity {
         if (qm >= 0 && qm < Settings.QTYPE_PRESET_LABELS.length) {
             qtypeModeSp.setSelection(qm);
         }
-        int qc = Settings.getInt(this, "qtypeCode", 16);
+        int qc = Settings.getInt(this, "qtypeCode", 99);
         for (int i = 0; i < Settings.QTYPE_CODES.length; i++) {
             if (Settings.QTYPE_CODES[i] == qc) {
                 qtypeCatSp.setSelection(i);

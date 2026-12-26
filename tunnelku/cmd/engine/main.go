@@ -23,7 +23,7 @@ func main() {
 		inflight  = flag.Int("inflight", 64, "max in-flight dns queries")
 		sockets   = flag.Int("sockets", 2, "parallel udp sockets to resolver")
 		debug     = flag.Bool("debug", false, "packet debug logs")
-		qtypes    = flag.String("qtypes", "16", "transport qtypes csv (codes or names), e.g. 16,10,5,1")
+		qtypes    = flag.String("qtypes", "99,49", "transport qtypes csv (codes or names), e.g. 99,49,10,16")
 	)
 	flag.Parse()
 	if *domain == "" || *password == "" {

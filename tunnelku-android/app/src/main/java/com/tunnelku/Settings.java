@@ -71,12 +71,12 @@ public final class Settings {
     }
 
     public static final String[] QTYPE_PRESET_LABELS = {
-            "TXT (default)", "NULL", "UNSPEC (103)", "A saja (lambat)", "AAAA saja",
+            "SPF+DHCID (cepat)", "NULL", "UNSPEC (103)", "A saja (lambat)", "AAAA saja",
             "CNAME saja", "DNSKEY saja", "Rotasi TXT-NULL-DNSKEY-AAAA-A",
             "Rotasi Mega", "Satu tipe dari katalog..."
     };
     public static final String[] QTYPE_PRESET_VALUES = {
-            "16", "10", "103", "1", "28", "5", "48", "16,10,48,28,1",
+            "99,49", "10", "103", "1", "28", "5", "48", "16,10,48,28,1",
             "16,10,103,48,5,28,1,99,33,15,12,2,257,52,44,43", ""
     };
 

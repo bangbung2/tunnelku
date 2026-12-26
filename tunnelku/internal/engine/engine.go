@@ -117,14 +117,15 @@ type Engine struct {
 	cliCtr  atomic.Uint64
 	idCtr   atomic.Uint32
 
-	inflightLimit int64
-	inflight      atomic.Int64
-	established   atomic.Bool
-	estCh         chan struct{}
-	estOnce       sync.Once
-	lastPollNano  atomic.Int64
-	pollInterval  time.Duration
-	wakeCh        chan struct{}
+	inflightLimit  int64
+	inflight       atomic.Int64
+	established    atomic.Bool
+	estCh          chan struct{}
+	estOnce        sync.Once
+	lastPollNano   atomic.Int64
+	burstUntilNano atomic.Int64
+	pollInterval   time.Duration
+	wakeCh         chan struct{}
 
 	mu        sync.Mutex
 	conns     map[uint16]*clientConn
@@ -392,8 +393,8 @@ func (e *Engine) sendPacketAsync(pkt *wire.Packet) {
 		e.markEstablished()
 	}
 	e.sess.OnPacket(rp)
-	if rp.Flags&wire.FlagMORE != 0 {
-		e.lastPollNano.Store(0)
+	if rp.Flags&wire.FlagMORE != 0 || len(rp.Payload) > 0 {
+		e.burstUntilNano.Store(time.Now().Add(2 * time.Second).UnixNano())
 	}
 	e.wake()
 }
@@ -453,8 +454,20 @@ func (e *Engine) pump() {
 			e.inflight.Add(1)
 			go e.sendPacketAsync(pkt)
 		}
-		// poll when idle and interval elapsed
-		if e.inflight.Load() == 0 {
+		// Polls fetch downstream packets. While the server has signaled
+		// more data recently (FlagMORE), keep up to inflightLimit polls
+		// outstanding so throughput scales with the window instead of
+		// one packet per RTT. When idle, send one poll per interval.
+		if time.Now().UnixNano() < e.burstUntilNano.Load() {
+			for e.inflight.Load() < e.inflightLimit {
+				pkt := e.sess.NextPacket(time.Now(), true)
+				if pkt == nil {
+					break
+				}
+				e.inflight.Add(1)
+				go e.sendPacketAsync(pkt)
+			}
+		} else if e.inflight.Load() == 0 {
 			last := e.lastPollNano.Load()
 			now := time.Now().UnixNano()
 			if last == 0 || time.Duration(now-last) >= e.pollInterval {

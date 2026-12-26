@@ -212,7 +212,11 @@ public final class TunnelService extends VpnService {
         pollMs = Settings.getInt(this, "pollMs", 100);
         inflight = Settings.getInt(this, "inflight", 32);
         sockets = Settings.getInt(this, "sockets", 2);
-        qtypes = Settings.getString(this, "qtypes", "16");
+        qtypes = Settings.getString(this, "qtypes", "99,49");
+        if ("16".equals(qtypes) && Settings.getInt(this, "qtypeMode", 0) == 0
+                && Settings.getString(this, "qtypesCustom", "").isEmpty()) {
+            qtypes = "99,49"; // migrate old TXT default to SPF+DHCID
+        }
         log("Menyiapkan tunnel domain=" + domain + " resolver=" + resolver);
         log("Memuat native engine + attach protektor...");
         TunnelNative.svc = this;

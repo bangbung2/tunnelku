@@ -29,7 +29,7 @@ var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 // SpecialMeta lists QTYPEs that cannot carry answer data; the server falls
 // back to TXT answers for these and the client decodes by answer type.
 var SpecialMeta = map[uint16]bool{
-	41: true,  // OPT
+	41:  true, // OPT
 	249: true, // TKEY
 	250: true, // TSIG
 	251: true, // IXFR
@@ -318,48 +318,47 @@ func reg(q uint16, c *codec) { registry[q] = c }
 
 func init() {
 	// chunked address-like records
-	reg(1, chunkCodec(4, nil))              // A
-	reg(28, chunkCodec(16, nil))            // AAAA
-	reg(38, chunkCodec(16, []byte{0}))      // A6 (prefixlen 0)
-	reg(108, chunkCodec(6, nil))            // EUI48
-	reg(109, chunkCodec(8, nil))            // EUI64
-	reg(104, chunkCodec(8, []byte{0, 0}))   // NID
-	reg(105, chunkCodec(4, []byte{0, 0}))   // L32
-	reg(106, chunkCodec(8, []byte{0, 0}))   // L64
+	reg(1, chunkCodec(4, nil))            // A
+	reg(28, chunkCodec(16, nil))          // AAAA
+	reg(38, chunkCodec(16, []byte{0}))    // A6 (prefixlen 0)
+	reg(108, chunkCodec(6, nil))          // EUI48
+	reg(109, chunkCodec(8, nil))          // EUI64
+	reg(104, chunkCodec(8, []byte{0, 0})) // NID
+	reg(105, chunkCodec(4, []byte{0, 0})) // L32
+	reg(106, chunkCodec(8, []byte{0, 0})) // L64
 
 	// name-carrying records
-	reg(2, nameCodec(nil, nil))                    // NS
-	reg(3, nameCodec(nil, nil))                    // MD
-	reg(4, nameCodec(nil, nil))                    // MF
-	reg(5, nameCodec(nil, nil))                    // CNAME
-	reg(7, nameCodec(nil, nil))                    // MB
-	reg(8, nameCodec(nil, nil))                    // MG
-	reg(9, nameCodec(nil, nil))                    // MR
-	reg(12, nameCodec(nil, nil))                   // PTR
-	reg(23, nameCodec(nil, nil))                   // NSAP-PTR
-	reg(39, nameCodec(nil, nil))                   // DNAME
-	reg(253, nameCodec(nil, nil))                  // MAILB
-	reg(254, nameCodec(nil, nil))                  // MAILA
+	reg(2, nameCodec(nil, nil))                                    // NS
+	reg(3, nameCodec(nil, nil))                                    // MD
+	reg(4, nameCodec(nil, nil))                                    // MF
+	reg(5, nameCodec(nil, nil))                                    // CNAME
+	reg(7, nameCodec(nil, nil))                                    // MB
+	reg(8, nameCodec(nil, nil))                                    // MG
+	reg(9, nameCodec(nil, nil))                                    // MR
+	reg(12, nameCodec(nil, nil))                                   // PTR
+	reg(23, nameCodec(nil, nil))                                   // NSAP-PTR
+	reg(39, nameCodec(nil, nil))                                   // DNAME
+	reg(253, nameCodec(nil, nil))                                  // MAILB
+	reg(254, nameCodec(nil, nil))                                  // MAILA
 	reg(6, nameCodec(nil, append([]byte{0}, make([]byte, 20)...))) // SOA: mname=data, rname=root + 5 timers
-	reg(14, nameCodec(nil, []byte{0}))             // MINFO
-	reg(17, nameCodec(nil, []byte{0}))             // RP
-	reg(30, nameCodec(nil, []byte{0, 0}))          // NXT
-	reg(47, nameCodec(nil, []byte{0, 0}))          // NSEC
-	reg(58, nameCodec(nil, []byte{0}))             // TALINK
-	reg(15, nameCodec([]byte{0, 10}, nil))         // MX
-	reg(21, nameCodec([]byte{0, 10}, nil))         // RT
-	reg(36, nameCodec([]byte{0, 10}, nil))         // KX
-	reg(18, nameCodec([]byte{0, 1}, nil))          // AFSDB
-	reg(33, nameCodec([]byte{0, 10, 0, 0, 0, 0}, nil)) // SRV
-	reg(26, nameCodec([]byte{0, 10}, []byte{0}))   // PX
-	reg(35, nameCodec([]byte{0, 10, 0, 10, 0, 0, 0}, nil)) // NAPTR
-	reg(107, nameCodec([]byte{0, 10}, nil))        // LP
-	reg(64, nameCodec([]byte{0, 1}, nil))          // SVCB
-	reg(65, nameCodec([]byte{0, 1}, nil))          // HTTPS
+	reg(14, nameCodec(nil, []byte{0}))                             // MINFO
+	reg(17, nameCodec(nil, []byte{0}))                             // RP
+	reg(30, nameCodec(nil, []byte{0, 0}))                          // NXT
+	reg(47, nameCodec(nil, []byte{0, 0}))                          // NSEC
+	reg(58, nameCodec(nil, []byte{0}))                             // TALINK
+	reg(15, nameCodec([]byte{0, 10}, nil))                         // MX
+	reg(21, nameCodec([]byte{0, 10}, nil))                         // RT
+	reg(36, nameCodec([]byte{0, 10}, nil))                         // KX
+	reg(18, nameCodec([]byte{0, 1}, nil))                          // AFSDB
+	reg(33, nameCodec([]byte{0, 10, 0, 0, 0, 0}, nil))             // SRV
+	reg(26, nameCodec([]byte{0, 10}, []byte{0}))                   // PX
+	reg(35, nameCodec([]byte{0, 10, 0, 10, 0, 0, 0}, nil))         // NAPTR
+	reg(107, nameCodec([]byte{0, 10}, nil))                        // LP
+	reg(64, nameCodec([]byte{0, 1}, nil))                          // SVCB
+	reg(65, nameCodec([]byte{0, 1}, nil))                          // HTTPS
 
 	// character-string records
-	reg(16, stringsCodec(false)) // TXT
-	reg(99, stringsCodec(false)) // SPF
+	reg(16, stringsCodec(false))  // TXT
 	reg(258, stringsCodec(false)) // AVC
 	reg(261, stringsCodec(false)) // RESINFO
 	reg(100, stringsCodec(false)) // UINFO
@@ -370,34 +369,35 @@ func init() {
 	reg(13, stringsCodec(true))   // HINFO (cpu=data, os empty)
 
 	// raw with fixed plausible headers
-	reg(10, rawCodec(nil))                                // NULL
-	reg(25, rawCodec([]byte{0, 0, 3, 8}))                 // KEY
-	reg(24, rawCodec(sigPrefix()))                        // SIG
-	reg(46, rawCodec(sigPrefix()))                        // RRSIG
-	reg(48, rawCodec([]byte{1, 0, 3, 8}))                 // DNSKEY
-	reg(60, rawCodec([]byte{1, 0, 3, 8}))                 // CDNSKEY
-	reg(43, rawCodec([]byte{0, 1, 8, 2}))                 // DS
-	reg(59, rawCodec([]byte{0, 1, 8, 2}))                 // CDS
-	reg(32769, rawCodec([]byte{0, 1, 8, 2}))              // DLV
-	reg(32768, rawCodec([]byte{0, 1, 8, 2}))              // TA
-	reg(44, rawCodec([]byte{1, 2}))                       // SSHFP
-	reg(52, rawCodec([]byte{3, 1, 1}))                    // TLSA
-	reg(53, rawCodec([]byte{3, 1, 1}))                    // SMIMEA
-	reg(37, rawCodec([]byte{0, 1, 0, 1, 8}))              // CERT
-	reg(45, rawCodec([]byte{0, 2, 0, 0, 0, 0}))           // IPSECKEY
-	reg(49, rawCodec(nil))                                // DHCID (opaque)
-	reg(61, rawCodec(nil))                                // OPENPGPKEY (opaque)
-	reg(63, rawCodec([]byte{0, 0, 0, 1, 1, 1}))           // ZONEMD
-	reg(62, rawCodec([]byte{0, 0, 0, 1, 0, 0}))           // CSYNC
+	reg(10, rawCodec(nil))                                    // NULL
+	reg(25, rawCodec([]byte{0, 0, 3, 8}))                     // KEY
+	reg(24, rawCodec(sigPrefix()))                            // SIG
+	reg(46, rawCodec(sigPrefix()))                            // RRSIG
+	reg(48, rawCodec([]byte{1, 0, 3, 8}))                     // DNSKEY
+	reg(60, rawCodec([]byte{1, 0, 3, 8}))                     // CDNSKEY
+	reg(43, rawCodec([]byte{0, 1, 8, 2}))                     // DS
+	reg(59, rawCodec([]byte{0, 1, 8, 2}))                     // CDS
+	reg(32769, rawCodec([]byte{0, 1, 8, 2}))                  // DLV
+	reg(32768, rawCodec([]byte{0, 1, 8, 2}))                  // TA
+	reg(44, rawCodec([]byte{1, 2}))                           // SSHFP
+	reg(52, rawCodec([]byte{3, 1, 1}))                        // TLSA
+	reg(53, rawCodec([]byte{3, 1, 1}))                        // SMIMEA
+	reg(37, rawCodec([]byte{0, 1, 0, 1, 8}))                  // CERT
+	reg(45, rawCodec([]byte{0, 2, 0, 0, 0, 0}))               // IPSECKEY
+	reg(49, rawCodec(nil))                                    // DHCID (opaque)
+	reg(99, rawCodec(nil))                                    // SPF (opaque raw)
+	reg(61, rawCodec(nil))                                    // OPENPGPKEY (opaque)
+	reg(63, rawCodec([]byte{0, 0, 0, 1, 1, 1}))               // ZONEMD
+	reg(62, rawCodec([]byte{0, 0, 0, 1, 0, 0}))               // CSYNC
 	reg(257, rawCodec([]byte{0, 5, 'i', 's', 's', 'u', 'e'})) // CAA
-	reg(256, rawCodec([]byte{0, 10, 0, 10}))              // URI
-	reg(40, rawCodec([]byte{0, 0}))                       // SINK
-	reg(11, rawCodec([]byte{0, 0, 0, 0, 6}))              // WKS
-	reg(22, rawCodec([]byte{0, 1}))                       // NSAP
-	reg(31, rawCodec(nil))                                // EID (opaque)
-	reg(32, rawCodec(nil))                                // NIMLOC (opaque)
-	reg(34, rawCodec(nil))                                // ATMA (opaque)
-	reg(103, rawCodec(nil))                               // UNSPEC (experimental, opaque)
+	reg(256, rawCodec([]byte{0, 10, 0, 10}))                  // URI
+	reg(40, rawCodec([]byte{0, 0}))                           // SINK
+	reg(11, rawCodec([]byte{0, 0, 0, 0, 6}))                  // WKS
+	reg(22, rawCodec([]byte{0, 1}))                           // NSAP
+	reg(31, rawCodec(nil))                                    // EID (opaque)
+	reg(32, rawCodec(nil))                                    // NIMLOC (opaque)
+	reg(34, rawCodec(nil))                                    // ATMA (opaque)
+	reg(103, rawCodec(nil))                                   // UNSPEC (experimental, opaque)
 
 	// length-prefixed raw (hash fields)
 	reg(50, rawLenCodec([]byte{1, 0, 0, 1, 0})) // NSEC3
