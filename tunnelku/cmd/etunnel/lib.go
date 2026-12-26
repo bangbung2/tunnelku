@@ -6,6 +6,10 @@
 // engine's outbound sockets are protected from the VPN via a JNI callback
 // into TunnelNative.protectFd (global class/method refs captured while the
 // calling Java thread's classloader is active).
+//
+// IMPORTANT: JNI jstring arguments are NOT char* — they must be converted
+// with GetStringUTFChars. (Treating them as char* reads the String object's
+// memory and yields garbage — that was the v1.0.0 start failure.)
 package main
 
 /*
@@ -49,10 +53,19 @@ static int tk_protect(int fd) {
 static jstring tk_new_string(JNIEnv* env, const char* s) {
 	return (*env)->NewStringUTF(env, s);
 }
+
+static const char* tk_jstring_chars(JNIEnv* env, jstring s) {
+	return (const char*)(*env)->GetStringUTFChars(env, s, NULL);
+}
+
+static void tk_release_jstring(JNIEnv* env, jstring s, const char* p) {
+	(*env)->ReleaseStringUTFChars(env, s, p);
+}
 */
 import "C"
 
 import (
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -70,8 +83,22 @@ func tkProtect(fd uintptr) bool {
 	return C.tk_protect(C.int(fd)) != 0
 }
 
+// jstr converts a JNI jstring into a Go string ("" for null).
+func jstr(env *C.JNIEnv, s C.jstring) string {
+	if unsafe.Pointer(s) == nil {
+		return ""
+	}
+	p := C.tk_jstring_chars(env, s)
+	if p == nil {
+		return ""
+	}
+	out := C.GoString(p)
+	C.tk_release_jstring(env, s, p)
+	return out
+}
+
 //export Java_com_tunnelku_TunnelNative_TunnelStart
-func Java_com_tunnelku_TunnelNative_TunnelStart(env *C.JNIEnv, class C.jclass, resolver, domain, password, socksAddr, qtypesCsv *C.char, pollMs, inflight, sockets C.int) C.int {
+func Java_com_tunnelku_TunnelNative_TunnelStart(env *C.JNIEnv, class C.jclass, resolver, domain, password, socksAddr, qtypesCsv C.jstring, pollMs, inflight, sockets C.int) C.int {
 	C.tk_store_vm(env)
 	mu.Lock()
 	defer mu.Unlock()
@@ -80,15 +107,15 @@ func Java_com_tunnelku_TunnelNative_TunnelStart(env *C.JNIEnv, class C.jclass, r
 		eng = nil
 	}
 	e, err := engine.Start(engine.Config{
-		Resolver:  C.GoString(resolver),
-		Domain:    C.GoString(domain),
-		Password:  C.GoString(password),
-		SocksAddr: C.GoString(socksAddr),
+		Resolver:  jstr(env, resolver),
+		Domain:    jstr(env, domain),
+		Password:  jstr(env, password),
+		SocksAddr: jstr(env, socksAddr),
 		PollMs:    int(pollMs),
 		Inflight:  int(inflight),
 		Sockets:   int(sockets),
 		Protect:   tkProtect,
-		QTypes:    qtype.ParseQTypes(C.GoString(qtypesCsv)),
+		QTypes:    qtype.ParseQTypes(jstr(env, qtypesCsv)),
 	})
 	if err != nil {
 		lastErr = err.Error()
@@ -124,6 +151,10 @@ func Java_com_tunnelku_TunnelNative_TunnelLastError(env *C.JNIEnv, class C.jclas
 	mu.Lock()
 	s := lastErr
 	mu.Unlock()
+	// NewStringUTF rejects invalid Modified UTF-8 with a fatal abort;
+	// sanitize first (error text may embed arbitrary address bytes).
+	s = strings.ToValidUTF8(s, "?")
+	s = strings.ReplaceAll(s, "\x00", "?")
 	cs := C.CString(s)
 	defer C.free(unsafe.Pointer(cs))
 	return C.tk_new_string(env, cs)
