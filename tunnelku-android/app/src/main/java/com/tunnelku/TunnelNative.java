@@ -19,6 +19,8 @@ public final class TunnelNative {
 
     public static native int TunnelReady();
 
+    public static native String TunnelLastError();
+
     /** Set by TunnelService while running; used by the Go engine via JNI callback. */
     public static volatile TunnelService svc;
 

@@ -4,7 +4,8 @@
 // around tunnelku/internal/engine. Java class com.tunnelku.TunnelNative
 // declares the native methods; exported symbols use JNI naming. The Go
 // engine's outbound sockets are protected from the VPN via a JNI callback
-// into TunnelNative.protectFd.
+// into TunnelNative.protectFd (global class/method refs captured while the
+// calling Java thread's classloader is active).
 package main
 
 /*
@@ -12,45 +13,58 @@ package main
 #include <jni.h>
 
 static JavaVM* g_vm = NULL;
+static jclass g_cls = NULL;
+static jmethodID g_mid = NULL;
 
 static void tk_store_vm(JNIEnv* env) {
-	if (g_vm == NULL) {
-		(*env)->GetJavaVM(env, &g_vm);
+	if (g_vm != NULL) return;
+	(*env)->GetJavaVM(env, &g_vm);
+	jclass cls = (*env)->FindClass(env, "com/tunnelku/TunnelNative");
+	if (cls != NULL) {
+		g_cls = (*env)->NewGlobalRef(env, cls);
+		g_mid = (*env)->GetStaticMethodID(env, g_cls, "protectFd", "(I)Z");
+		(*env)->DeleteLocalRef(env, cls);
 	}
+	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
 static int tk_protect(int fd) {
-	if (g_vm == NULL) return 0;
+	if (g_vm == NULL || g_cls == NULL || g_mid == NULL) return 0;
 	JNIEnv* env = NULL;
+	int attached = 0;
 	jint st = (*g_vm)->GetEnv(g_vm, (void**)&env, JNI_VERSION_1_6);
 	if (st == JNI_EDETACHED) {
 		if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK) return 0;
+		attached = 1;
 	} else if (st != JNI_OK) {
 		return 0;
 	}
-	jclass cls = (*env)->FindClass(env, "com/tunnelku/TunnelNative");
-	if (cls == NULL) return 0;
-	jmethodID mid = (*env)->GetStaticMethodID(env, cls, "protectFd", "(I)Z");
-	if (mid == NULL) return 0;
-	return (int)(*env)->CallStaticBooleanMethod(env, cls, mid, (jint)fd);
+	jboolean r = (*env)->CallStaticBooleanMethod(env, g_cls, g_mid, (jint)fd);
+	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+	if (attached) (*g_vm)->DetachCurrentThread(g_vm);
+	return (int)r;
+}
+
+static jstring tk_new_string(JNIEnv* env, const char* s) {
+	return (*env)->NewStringUTF(env, s);
 }
 */
 import "C"
 
 import (
 	"sync"
+	"unsafe"
 
 	"tunnelku/internal/engine"
 	"tunnelku/internal/qtype"
 )
 
 var (
-	mu  sync.Mutex
-	eng *engine.Engine
+	mu      sync.Mutex
+	eng     *engine.Engine
+	lastErr string
 )
 
-// TkProtect is called from the engine (any goroutine) to exempt an fd
-// from the VPN. It always succeeds on non-Android builds by not existing.
 func tkProtect(fd uintptr) bool {
 	return C.tk_protect(C.int(fd)) != 0
 }
@@ -76,8 +90,10 @@ func Java_com_tunnelku_TunnelNative_TunnelStart(env *C.JNIEnv, class C.jclass, r
 		QTypes:    qtype.ParseQTypes(C.GoString(qtypesCsv)),
 	})
 	if err != nil {
+		lastErr = err.Error()
 		return -1
 	}
+	lastErr = ""
 	eng = e
 	return 0
 }
@@ -100,6 +116,16 @@ func Java_com_tunnelku_TunnelNative_TunnelReady(env *C.JNIEnv, class C.jclass) C
 		return 1
 	}
 	return 0
+}
+
+//export Java_com_tunnelku_TunnelNative_TunnelLastError
+func Java_com_tunnelku_TunnelNative_TunnelLastError(env *C.JNIEnv, class C.jclass) C.jstring {
+	mu.Lock()
+	s := lastErr
+	mu.Unlock()
+	cs := C.CString(s)
+	defer C.free(unsafe.Pointer(cs))
+	return C.tk_new_string(env, cs)
 }
 
 func main() {}

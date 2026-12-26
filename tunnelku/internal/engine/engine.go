@@ -764,9 +764,15 @@ func Start(cfg Config) (*Engine, error) {
 	e.idCtr.Store(uint32(time.Now().UnixNano() & 0xffff))
 	maxChunk := wire.MaxPacketPayload(cfg.Domain)
 	e.sess = session.New(sid, session.Config{MaxChunk: maxChunk, MaxInflight: cfg.Inflight, Retransmit: 900 * time.Millisecond}, e.onStream)
+	closeClients := func() {
+		for _, c := range e.clients {
+			c.conn.Close()
+		}
+	}
 	for i := 0; i < cfg.Sockets; i++ {
 		dc, err := newDNSClient(resolverIP)
 		if err != nil {
+			closeClients()
 			return nil, fmt.Errorf("dns client: %w", err)
 		}
 		e.clients = append(e.clients, dc)
@@ -781,14 +787,31 @@ func Start(cfg Config) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e.udpSock, err = net.ListenUDP("udp", udpAddr)
-	if err != nil {
-		return nil, err
+	// Bind with retry: a previous engine instance (ping test / reconnect)
+	// may still be releasing the SOCKS port.
+	bindDeadline := time.Now().Add(3 * time.Second)
+	for {
+		e.udpSock, err = net.ListenUDP("udp", udpAddr)
+		if err == nil {
+			break
+		}
+		if time.Now().After(bindDeadline) {
+			closeClients()
+			return nil, fmt.Errorf("listen udp %s: %w", cfg.SocksAddr, err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	e.ln, err = net.Listen("tcp", cfg.SocksAddr)
-	if err != nil {
-		e.udpSock.Close()
-		return nil, err
+	for {
+		e.ln, err = net.Listen("tcp", cfg.SocksAddr)
+		if err == nil {
+			break
+		}
+		if time.Now().After(bindDeadline) {
+			e.udpSock.Close()
+			closeClients()
+			return nil, fmt.Errorf("listen tcp %s: %w", cfg.SocksAddr, err)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	go e.udpLoop()
 	go e.handshakeLoop()

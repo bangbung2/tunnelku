@@ -196,7 +196,16 @@ public final class TunnelService extends VpnService {
         } catch (Throwable ignored) {
         }
         int r = TunnelNative.TunnelStart(resolver, domain, password, SOCKS_ADDR, qtypes, pollMs, inflight, sockets);
-        log("Engine start: " + r);
+        if (r != 0) {
+            String errStr = "";
+            try {
+                errStr = TunnelNative.TunnelLastError();
+            } catch (Throwable ignored) {
+            }
+            log("Engine start: " + r + " err=" + errStr);
+        } else {
+            log("Engine start: ok");
+        }
         return r;
     }
 
