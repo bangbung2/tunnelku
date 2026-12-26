@@ -64,6 +64,17 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         buildUi();
         loadPrefsToUi();
+        TunnelService.initLogFile(this);
+        TunnelService.installCrashHandler();
+        if (TunnelService.logSnapshot().isEmpty()) {
+            String tail = TunnelService.readLogTail(80);
+            if (!tail.isEmpty()) {
+                appendLog("--- riwayat log sebelumnya ---");
+                for (String line : tail.split("\n")) {
+                    appendLog(line);
+                }
+            }
+        }
         logListener = line -> runOnUiThread(() -> appendLog(line));
         TunnelService.setLogListener(logListener);
     }
@@ -396,7 +407,12 @@ public final class MainActivity extends Activity {
         appendLog("Memulai tunnel ke " + domain + " via " + effectiveResolver());
         new Thread(() -> {
             for (int k = 0; k < 60 && TunnelService.isRunning; k++) {
-                if (TunnelNative.TunnelReady() != 0) {
+                int ready = 0;
+                try {
+                    ready = TunnelNative.TunnelReady();
+                } catch (Throwable ignored) {
+                }
+                if (ready != 0) {
                     runOnUiThread(() -> statusTv.setText("Status: Terhubung (handshake OK)"));
                     return;
                 }
@@ -438,7 +454,7 @@ public final class MainActivity extends Activity {
                 long ms = (System.nanoTime() - t0) / 1000000;
                 appendLog("Tes ping OK " + ms + "ms, " + body.length() + " byte"
                         + (body.contains("Example") ? ", konten terverifikasi" : ""));
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 appendLog("Tes ping gagal: " + e);
             } finally {
                 if (startedHere) {

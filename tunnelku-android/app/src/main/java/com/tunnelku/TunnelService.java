@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
@@ -40,6 +41,8 @@ public final class TunnelService extends VpnService {
     private static final List<String> LOG_LINES = new ArrayList<>();
     private static LogListener listener;
     public static volatile boolean isRunning;
+    private static volatile Context appCtx;
+    private static volatile File logFile;
 
     public static void setLogListener(LogListener l) {
         listener = l;
@@ -70,6 +73,69 @@ public final class TunnelService extends VpnService {
         if (l != null) {
             l.onLog(msg);
         }
+        appendToLogFile(msg);
+    }
+
+    public static void initLogFile(Context c) {
+        appCtx = c.getApplicationContext();
+        if (logFile == null) {
+            logFile = new File(appCtx.getCacheDir(), "tunnelku.log");
+            try {
+                if (logFile.length() > 256 * 1024) {
+                    byte[] all = java.nio.file.Files.readAllBytes(logFile.toPath());
+                    int keep = 128 * 1024;
+                    byte[] tail = new byte[keep];
+                    System.arraycopy(all, all.length - keep, tail, 0, keep);
+                    java.nio.file.Files.write(logFile.toPath(), tail);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void appendToLogFile(String msg) {
+        try {
+            if (logFile == null && appCtx != null) {
+                logFile = new File(appCtx.getCacheDir(), "tunnelku.log");
+            }
+            if (logFile == null) {
+                return;
+            }
+            FileWriter w = new FileWriter(logFile, true);
+            w.write(msg + "\n");
+            w.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static String readLogTail(int maxLines) {
+        try {
+            if (logFile == null && appCtx != null) {
+                logFile = new File(appCtx.getCacheDir(), "tunnelku.log");
+            }
+            if (logFile == null || !logFile.exists()) {
+                return "";
+            }
+            java.util.List<String> lines = java.nio.file.Files.readAllLines(logFile.toPath());
+            int from = Math.max(0, lines.size() - maxLines);
+            return String.join("\n", lines.subList(from, lines.size()));
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    public static String logFilePath() {
+        return logFile == null ? "" : logFile.getAbsolutePath();
+    }
+
+    public static void installCrashHandler() {
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            log("CRASH thread=" + t.getName() + " err=" + e);
+            if (prev != null) {
+                prev.uncaughtException(t, e);
+            }
+        });
     }
 
     private volatile boolean running;
@@ -88,6 +154,8 @@ public final class TunnelService extends VpnService {
         if (running) {
             return START_STICKY;
         }
+        initLogFile(this);
+        installCrashHandler();
         running = true;
         isRunning = true;
         startForegroundNotification();
@@ -120,6 +188,16 @@ public final class TunnelService extends VpnService {
     }
 
     private void run() {
+        try {
+            runInner();
+        } catch (Throwable e) {
+            log("FATAL: " + e);
+            cleanup();
+            stopSelf();
+        }
+    }
+
+    private void runInner() {
         TunnelNative.svc = this;
         domain = Settings.getString(this, "domain", "");
         password = Settings.getString(this, "password", "");
@@ -149,6 +227,7 @@ public final class TunnelService extends VpnService {
                 return;
             }
             writeHevConfig();
+            log("TUN established fd=" + pfd.getFd() + " config=" + hevConfigPath);
             boolean ok = TProxyService.TProxyStartService(hevConfigPath, pfd.getFd());
             log("hev start: " + ok);
             if (!ok) {
@@ -214,9 +293,7 @@ public final class TunnelService extends VpnService {
         b.setSession("TunnelKu");
         b.setMtu(MTU);
         b.addAddress(TUN_ADDR, 32);
-        b.addAddress(TUN_ADDR6, 128);
         b.addRoute("0.0.0.0", 0);
-        b.addRoute("::", 0);
         String mode = Settings.getString(this, "splitMode", "all");
         if ("allowed".equals(mode)) {
             Set<String> apps = Settings.getSet(this, "allowedApps");
@@ -251,7 +328,6 @@ public final class TunnelService extends VpnService {
         String yaml = "tunnel:\n"
                 + "  mtu: " + MTU + "\n"
                 + "  ipv4: " + TUN_ADDR + "\n"
-                + "  ipv6: '" + TUN_ADDR6 + "'\n"
                 + "socks5:\n"
                 + "  port: 18080\n"
                 + "  address: 127.0.0.1\n"
