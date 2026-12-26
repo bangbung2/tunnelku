@@ -158,7 +158,11 @@ public final class TunnelService extends VpnService {
         installCrashHandler();
         running = true;
         isRunning = true;
-        startForegroundNotification();
+        try {
+            startForegroundNotification();
+        } catch (Throwable e) {
+            log("startForeground gagal: " + e);
+        }
         Thread t = new Thread(this::run, "tunnelku-service");
         t.start();
         return START_STICKY;
@@ -181,7 +185,11 @@ public final class TunnelService extends VpnService {
                 .setOngoing(true)
                 .build();
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            try {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } catch (Throwable e) {
+                startForeground(1, n);
+            }
         } else {
             startForeground(1, n);
         }
@@ -198,7 +206,6 @@ public final class TunnelService extends VpnService {
     }
 
     private void runInner() {
-        TunnelNative.svc = this;
         domain = Settings.getString(this, "domain", "");
         password = Settings.getString(this, "password", "");
         resolver = Settings.getString(this, "resolver", "1.1.1.1:53");
@@ -207,6 +214,8 @@ public final class TunnelService extends VpnService {
         sockets = Settings.getInt(this, "sockets", 2);
         qtypes = Settings.getString(this, "qtypes", "16");
         log("Menyiapkan tunnel domain=" + domain + " resolver=" + resolver);
+        log("Memuat native engine + attach protektor...");
+        TunnelNative.svc = this;
         if (startEngine() != 0) {
             log("Gagal memulai engine");
             cleanup();
@@ -219,6 +228,7 @@ public final class TunnelService extends VpnService {
         }
         log(TunnelNative.TunnelReady() != 0 ? "Handshake OK" : "Handshake belum selesai, engine terus mencoba");
         try {
+            log("Membangun TUN...");
             pfd = buildTun();
             if (pfd == null) {
                 log("Gagal membuat TUN (izin VPN belum diberikan?)");
@@ -257,13 +267,10 @@ public final class TunnelService extends VpnService {
             } catch (Throwable ignored) {
             }
             if (!hevOk && pfd != null && hevConfigPath != null) {
-                log("hev berhenti, restart...");
-                try {
-                    boolean ok = TProxyService.TProxyStartService(hevConfigPath, pfd.getFd());
-                    log("Restart hev: " + ok);
-                } catch (Throwable e) {
-                    log("Restart hev gagal: " + e);
-                }
+                log("hev berhenti (detail di cache/hev.log). Service dihentikan bersih.");
+                cleanup();
+                stopSelf();
+                break;
             }
         }
         log("Service berhenti");

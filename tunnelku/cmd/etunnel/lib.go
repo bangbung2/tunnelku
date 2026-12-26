@@ -31,17 +31,18 @@ static void tk_store_vm(JNIEnv* env) {
 static int tk_protect(int fd) {
 	if (g_vm == NULL || g_cls == NULL || g_mid == NULL) return 0;
 	JNIEnv* env = NULL;
-	int attached = 0;
 	jint st = (*g_vm)->GetEnv(g_vm, (void**)&env, JNI_VERSION_1_6);
 	if (st == JNI_EDETACHED) {
-		if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK) return 0;
-		attached = 1;
+		// Never attach Go runtime threads (can deadlock/crash with ART).
+		// Socket protection happens on Java-created threads at engine
+		// start; detached goroutines simply skip (TCP-fallback query
+		// then fails cleanly and the packet is resent over UDP).
+		return 0;
 	} else if (st != JNI_OK) {
 		return 0;
 	}
 	jboolean r = (*env)->CallStaticBooleanMethod(env, g_cls, g_mid, (jint)fd);
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-	if (attached) (*g_vm)->DetachCurrentThread(g_vm);
 	return (int)r;
 }
 

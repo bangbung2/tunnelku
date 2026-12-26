@@ -67,7 +67,7 @@ public final class MainActivity extends Activity {
         TunnelService.initLogFile(this);
         TunnelService.installCrashHandler();
         if (TunnelService.logSnapshot().isEmpty()) {
-            String tail = TunnelService.readLogTail(80);
+            String tail = TunnelService.readLogTail(300);
             if (!tail.isEmpty()) {
                 appendLog("--- riwayat log sebelumnya ---");
                 for (String line : tail.split("\n")) {
@@ -232,6 +232,7 @@ public final class MainActivity extends Activity {
         logTv = new TextView(this);
         logTv.setTextSize(11);
         logTv.setTypeface(android.graphics.Typeface.MONOSPACE);
+        logTv.setTextIsSelectable(true);
         logScroll = new ScrollView(this);
         logScroll.addView(logTv);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -359,6 +360,16 @@ public final class MainActivity extends Activity {
     }
 
     private void onConnectToggle() {
+        try {
+            onConnectToggleInner();
+        } catch (Throwable e) {
+            appendLog("Gagal memulai: " + e);
+            TunnelService.log("onConnectToggle gagal: " + e);
+            Toast.makeText(this, "Gagal: " + e, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void onConnectToggleInner() {
         if (TunnelService.isRunning) {
             stopService(new Intent(this, TunnelService.class));
             appendLog("Memutus tunnel...");
