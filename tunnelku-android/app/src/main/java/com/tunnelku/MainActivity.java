@@ -437,15 +437,19 @@ public final class MainActivity extends Activity {
     private void pingTest() {
         savePrefsFromUi();
         appendLog("Tes koneksi: mengambil http://example.com lewat tunnel...");
+        final String resolver = effectiveResolver();
+        final String domain = domainEt.getText().toString().trim();
+        final String password = passwordEt.getText().toString().trim();
+        final String qtypes = effectiveQTypesCsv();
+        final int poll = pollVal();
+        final int inflight = inflightVal();
+        final int sockets = socketsVal();
         new Thread(() -> {
             boolean startedHere = false;
             try {
                 boolean readyNow = TunnelNative.TunnelReady() != 0;
                 if (!readyNow && !TunnelService.isRunning) {
-                    int r = TunnelNative.TunnelStart(effectiveResolver(),
-                            domainEt.getText().toString().trim(),
-                            passwordEt.getText().toString().trim(),
-                            "127.0.0.1:18080", effectiveQTypesCsv(), pollVal(), inflightVal(), socketsVal());
+                    int r = TunnelNative.TunnelStart(resolver, domain, password, "127.0.0.1:18080", qtypes, poll, inflight, sockets);
                     if (r != 0) {
                         appendLog("Tes ping: engine gagal start (" + r + ")");
                         return;
@@ -627,9 +631,12 @@ public final class MainActivity extends Activity {
 
     // ---------- misc ----------
 
-    private void appendLog(String line) {
-        logTv.append(line + "\n");
-        logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
+    private void appendLog(final String line) {
+        // Safe from any thread: tunnel/ping background threads also log here.
+        runOnUiThread(() -> {
+            logTv.append(line + "\n");
+            logScroll.post(() -> logScroll.fullScroll(View.FOCUS_DOWN));
+        });
     }
 
     private static void sleepQuiet(long ms) {
